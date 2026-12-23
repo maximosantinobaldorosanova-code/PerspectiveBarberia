@@ -27,6 +27,27 @@ export const SERVICES = [
   'Otro',
 ];
 
+export const DEFAULT_PRICE = 18000;
+export const DEFAULT_WA_MESSAGE = 'Hola {nombre}! Te recuerdo tu turno en Perspective barberia el {fecha} a las {hora} hs. Servicio: {servicio}. Precio: {precio}. ¡Te esperamos!';
+
+export function normalizePrice(value, fallback = DEFAULT_PRICE) {
+  if (value === '' || value === null || value === undefined) return fallback;
+  const cleaned = String(value).replace(/[^0-9.\-]/g, '').trim();
+  if (!cleaned || cleaned === '-' || cleaned === '.' || cleaned === '-.') return fallback;
+  const n = Number(cleaned);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  return Math.round(n);
+}
+
+export function formatPrice(value) {
+  const n = normalizePrice(value, 0);
+  return new Intl.NumberFormat('es-AR').format(n);
+}
+
+export function formatPriceARS(value) {
+  return `$${formatPrice(value)}`;
+}
+
 /** @returns {string} YYYY-MM-DD in local time */
 export function todayISO(date = new Date()) {
   const y = date.getFullYear();
@@ -139,16 +160,22 @@ export function validateAppointment(data, appointments, { excludeId = null } = {
   const service = String(data.service || '').trim();
   const date = String(data.date || '').trim();
   const startTime = String(data.startTime || '').trim();
-  const duration = Number(data.duration);
+    const duration = Number(data.duration);
   const phone = String(data.phone || '').trim();
+  const priceRaw = data.price;
+  const price = normalizePrice(priceRaw, NaN);
+  const priceProvided = !(priceRaw === '' || priceRaw === null || priceRaw === undefined);
 
-  if (!name) errors.clientName = 'IngresÃ¡ el nombre del cliente.';
-  if (!service) errors.service = 'SeleccionÃ¡ un servicio.';
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) errors.date = 'SeleccionÃ¡ una fecha vÃ¡lida.';
+  if (!name) errors.clientName = 'Ingresá el nombre del cliente.';
+  if (!service) errors.service = 'Seleccioná un servicio.';
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) errors.date = 'Seleccioná una fecha válida.';
   if (!startTime || !/^\d{2}:\d{2}$/.test(startTime)) {
-    errors.startTime = 'SeleccionÃ¡ una hora de inicio.';
+    errors.startTime = 'Seleccioná una hora de inicio.';
   }
-  if (!DURATIONS.includes(duration)) errors.duration = 'SeleccionÃ¡ una duraciÃ³n vÃ¡lida.';
+  if (!DURATIONS.includes(duration)) errors.duration = 'Seleccioná una duración válida.';
+  if (!priceProvided || !Number.isFinite(price) || price < 0) {
+    errors.price = 'Ingresá un precio válido.';
+  }
 
   const endTime = startTime && DURATIONS.includes(duration)
     ? calculateEndTime(startTime, duration)
@@ -167,7 +194,7 @@ export function validateAppointment(data, appointments, { excludeId = null } = {
 
   // Phone is optional but if provided, do a light sanity check
   if (phone && normalizePhone(phone) === null) {
-    errors.phone = 'El nÃºmero de telÃ©fono no parece vÃ¡lido.';
+    errors.phone = 'El número de teléfono no parece válido.';
   }
 
   let conflict = null;
@@ -194,6 +221,7 @@ export function validateAppointment(data, appointments, { excludeId = null } = {
       phone: phone,
       service,
       duration,
+      price,
       date,
       startTime,
       endTime,
@@ -210,6 +238,7 @@ export function createAppointment(data) {
     phone: data.phone || '',
     service: data.service,
     duration: Number(data.duration),
+    price: normalizePrice(data.price, DEFAULT_PRICE),
     date: data.date,
     startTime: data.startTime,
     endTime: data.endTime,
@@ -227,6 +256,7 @@ export function updateAppointment(existing, data) {
     phone: data.phone || '',
     service: data.service,
     duration: Number(data.duration),
+    price: normalizePrice(data.price, normalizePrice(existing?.price, DEFAULT_PRICE)),
     date: data.date,
     startTime: data.startTime,
     endTime: data.endTime,
@@ -319,6 +349,26 @@ export function buildWhatsAppUrl(phone) {
   return `https://wa.me/${normalized}`;
 }
 
+export function buildWhatsAppMessage(template, appointment) {
+  const tpl = String(template || DEFAULT_WA_MESSAGE);
+  const price = normalizePrice(appointment?.price, DEFAULT_PRICE);
+  const values = {
+    nombre: appointment?.clientName || '',
+    fecha: appointment?.date ? formatDateShort(appointment.date) : '',
+    hora: appointment?.startTime || '',
+    servicio: appointment?.service || '',
+    precio: formatPriceARS(price),
+  };
+  return tpl.replace(/\{(nombre|fecha|hora|servicio|precio)\}/g, (_, k) => values[k] ?? '');
+}
+
+export function buildWhatsAppLink(phone, appointment, template = DEFAULT_WA_MESSAGE) {
+  const base = buildWhatsAppUrl(phone);
+  if (!base) return null;
+  const text = buildWhatsAppMessage(template, appointment);
+  return `${base}?text=${encodeURIComponent(text)}`;
+}
+
 export function generateId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -338,6 +388,11 @@ export function isValidAppointmentShape(item) {
   if (!Object.values(STATUSES).includes(item.status)) return false;
   // phone is optional but must be string if present
   if (item.phone !== undefined && item.phone !== null && typeof item.phone !== 'string') return false;
+  // price optional for backward compat; if present must be a non-negative finite number
+  if (item.price !== undefined && item.price !== null && item.price !== '') {
+    const p = Number(item.price);
+    if (!Number.isFinite(p) || p < 0) return false;
+  }
   return true;
 }
 
@@ -376,9 +431,9 @@ export function parseBackupPayload(payload) {
   for (let i = 0; i < data.appointments.length; i++) {
     const item = data.appointments[i];
     if (!isValidAppointmentShape(item)) {
-      errors.push(`El turno #${i + 1} tiene datos invÃ¡lidos o incompletos.`);
+      errors.push(`El turno #${i + 1} tiene datos inválidos o incompletos.`);
       if (errors.length >= 5) {
-        errors.push('Se encontraron mÃ¡s errores. RevisÃ¡ el archivo.');
+        errors.push('Se encontraron más errores. Revisá el archivo.');
         break;
       }
       continue;
@@ -390,6 +445,7 @@ export function parseBackupPayload(payload) {
       phone: typeof item.phone === 'string' ? item.phone.trim() : '',
       service: String(item.service).trim(),
       duration: Number(item.duration),
+      price: normalizePrice(item.price, DEFAULT_PRICE),
       date: item.date,
       startTime: item.startTime,
       endTime: item.endTime,

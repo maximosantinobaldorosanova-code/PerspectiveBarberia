@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
@@ -8,7 +8,11 @@ import {
   createAppointment,
   normalizePhone,
   parseBackupPayload,
+  buildWhatsAppMessage,
+  buildWhatsAppLink,
+  normalizePrice,
   STATUSES,
+  DEFAULT_PRICE,
 } from '../src/domain/appointments.js';
 
 function baseAppointment(overrides = {}) {
@@ -18,6 +22,7 @@ function baseAppointment(overrides = {}) {
     phone: '11 5555 1234',
     service: 'Corte',
     duration: 45,
+    price: 18000,
     date: '2026-12-22',
     startTime: '10:00',
     endTime: '10:45',
@@ -41,6 +46,7 @@ test('crea un turno válido', () => {
     phone: '11 4444 5555',
     service: 'Corte',
     duration: 45,
+    price: 18000,
     date: '2026-12-22',
     startTime: '10:00',
     endTime: '10:45',
@@ -50,6 +56,7 @@ test('crea un turno válido', () => {
   assert.equal(appt.phone, '11 4444 5555');
   assert.equal(appt.service, 'Corte');
   assert.equal(appt.duration, 45);
+  assert.equal(appt.price, 18000);
   assert.equal(appt.date, '2026-12-22');
   assert.equal(appt.startTime, '10:00');
   assert.equal(appt.endTime, '10:45');
@@ -160,7 +167,7 @@ test('al editar detecta conflicto con otro turno distinto', () => {
 
 test('validateAppointment rechaza campos obligatorios faltantes', () => {
   const result = validateAppointment(
-    { clientName: '', service: '', date: '', startTime: '', duration: 45, phone: '' },
+    { clientName: '', service: '', date: '', startTime: '', duration: 45, phone: '', price: '' },
     []
   );
   assert.equal(result.valid, false);
@@ -168,6 +175,7 @@ test('validateAppointment rechaza campos obligatorios faltantes', () => {
   assert.ok(result.errors.service);
   assert.ok(result.errors.date);
   assert.ok(result.errors.startTime);
+  assert.ok(result.errors.price);
 });
 
 test('validateAppointment rechaza superposición y devuelve mensaje con conflicto', () => {
@@ -178,6 +186,7 @@ test('validateAppointment rechaza superposición y devuelve mensaje con conflict
       phone: '',
       service: 'Corte',
       duration: 45,
+      price: 18000,
       date: '2026-12-22',
       startTime: '10:15',
     },
@@ -196,6 +205,7 @@ test('validateAppointment acepta turno válido', () => {
       phone: '11 5555 9999',
       service: 'Barba',
       duration: 45,
+      price: 18000,
       date: '2026-12-22',
       startTime: '11:00',
     },
@@ -205,6 +215,7 @@ test('validateAppointment acepta turno válido', () => {
   assert.deepEqual(result.errors, {});
   assert.equal(result.normalized.endTime, '11:45');
   assert.equal(result.normalized.clientName, 'Pedro');
+  assert.equal(result.normalized.price, 18000);
 });
 
 test('validateAppointment permite editar el mismo turno sin falso conflicto', () => {
@@ -215,6 +226,7 @@ test('validateAppointment permite editar el mismo turno sin falso conflicto', ()
       phone: '',
       service: 'Corte',
       duration: 45,
+      price: 18000,
       date: '2026-12-22',
       startTime: '10:00',
     },
@@ -243,6 +255,7 @@ test('parseBackupPayload valida estructura y contenido', () => {
   });
   assert.equal(valid.valid, true);
   assert.equal(valid.appointments.length, 1);
+  assert.equal(valid.appointments[0].price, 18000);
 
   const invalidApp = parseBackupPayload({ app: 'OtraApp', schemaVersion: 1, appointments: [] });
   assert.equal(invalidApp.valid, false);
@@ -256,4 +269,36 @@ test('parseBackupPayload valida estructura y contenido', () => {
     appointments: [{ id: 'x' }],
   });
   assert.equal(badAppt.valid, false);
+});
+
+test('compatibilidad: turno viejo sin price recibe precio por defecto al importar', () => {
+  const legacy = baseAppointment();
+  delete legacy.price;
+  const result = parseBackupPayload({
+    app: 'Perspective barberia',
+    schemaVersion: 1,
+    appointments: [legacy],
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.appointments[0].price, DEFAULT_PRICE);
+});
+
+test('mensaje de WhatsApp usa precio del turno y datos registrados', () => {
+  const appt = baseAppointment({ clientName: 'Ana', service: 'Corte', startTime: '15:30', date: '2026-12-23', price: 20000 });
+  const msg = buildWhatsAppMessage('Hola {nombre}! Te recuerdo tu turno en Perspective barberia el {fecha} a las {hora} hs. Servicio: {servicio}. Precio: {precio}. ¡Te esperamos!', appt);
+  assert.match(msg, /Ana/);
+  assert.match(msg, /15:30/);
+  assert.match(msg, /Corte/);
+  assert.match(msg, /\\.000|20\.000/);
+  const link = buildWhatsAppLink('11 5555 1234', appt, 'Precio: {precio}');
+  assert.ok(link.startsWith('https://wa.me/5491155551234?text='));
+  assert.ok(decodeURIComponent(link).includes('20.000') || decodeURIComponent(link).includes('.000'));
+});
+
+test('normalizePrice usa fallback para valores inválidos', () => {
+  assert.equal(normalizePrice('', 18000), 18000);
+  assert.equal(normalizePrice(null, 18000), 18000);
+  assert.equal(normalizePrice(undefined, 18000), 18000);
+  assert.equal(normalizePrice('abc', 18000), 18000);
+  assert.equal(normalizePrice(25000, 18000), 25000);
 });

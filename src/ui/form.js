@@ -4,6 +4,8 @@ import {
   STATUS_LABELS,
   calculateEndTime,
   validateAppointment,
+  DEFAULT_PRICE,
+  normalizePrice,
 } from '../domain/appointments.js';
 
 const FIXED_DURATION = 45;
@@ -22,6 +24,7 @@ export function getFormElements() {
       clientName: document.getElementById('field-clientName'),
       phone: document.getElementById('field-phone'),
       service: document.getElementById('field-service'),
+      price: document.getElementById('field-price'),
       date: document.getElementById('field-date'),
       startTime: document.getElementById('field-startTime'),
     },
@@ -30,6 +33,7 @@ export function getFormElements() {
       clientName: document.getElementById('err-clientName'),
       phone: document.getElementById('err-phone'),
       service: document.getElementById('err-service'),
+      price: document.getElementById('err-price'),
       date: document.getElementById('err-date'),
       startTime: document.getElementById('err-startTime'),
     },
@@ -92,12 +96,13 @@ export function readFormData(el) {
     phone: el.fields.phone.value.trim(),
     service: el.fields.service.value,
     duration: FIXED_DURATION,
+    price: el.fields.price?.value ?? '',
     date: el.fields.date.value,
     startTime: el.fields.startTime.value,
   };
 }
 
-export function fillForm(el, { appointment = null, defaultDate, defaultStartTime = '' }) {
+export function fillForm(el, { appointment = null, defaultDate, defaultStartTime = '', defaultPrice = DEFAULT_PRICE }) {
   clearFormErrors(el);
   if (appointment) {
     el.title.textContent = 'Editar turno';
@@ -106,6 +111,7 @@ export function fillForm(el, { appointment = null, defaultDate, defaultStartTime
     el.fields.clientName.value = appointment.clientName || '';
     el.fields.phone.value = appointment.phone || '';
     el.fields.service.value = appointment.service || SERVICES[0];
+    if (el.fields.price) el.fields.price.value = normalizePrice(appointment.price, defaultPrice);
     el.fields.date.value = appointment.date || defaultDate;
     el.fields.startTime.value = appointment.startTime || '';
     if (el.statusDisplay) el.statusDisplay.textContent = STATUS_LABELS[appointment.status] || STATUS_LABELS[STATUSES.PENDING];
@@ -115,6 +121,7 @@ export function fillForm(el, { appointment = null, defaultDate, defaultStartTime
     el.fields.id.value = '';
     el.form.reset();
     el.fields.service.value = SERVICES[0];
+    if (el.fields.price) el.fields.price.value = normalizePrice(defaultPrice, DEFAULT_PRICE);
     el.fields.date.value = defaultDate;
     el.fields.startTime.value = defaultStartTime;
     if (el.statusDisplay) el.statusDisplay.textContent = STATUS_LABELS[STATUSES.PENDING];

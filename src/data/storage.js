@@ -2,7 +2,7 @@
  * localStorage persistence for Perspective barberia.
  * Versioned schema, safe read/write with error reporting.
  */
-import { isValidAppointmentShape, sortAppointments } from '../domain/appointments.js';
+import { isValidAppointmentShape, sortAppointments, normalizePrice, DEFAULT_PRICE } from '../domain/appointments.js';
 
 const STORAGE_KEY = 'perspective.appointments.v1';
 const LEGACY_STORAGE_KEYS = ['barberpro.appointments.v1'];
@@ -24,6 +24,7 @@ function normalizeStoredAppointment(item) {
     phone: typeof item.phone === 'string' ? item.phone.trim() : '',
     service: String(item.service).trim(),
     duration: Number(item.duration),
+    price: normalizePrice(item.price, DEFAULT_PRICE),
     date: item.date,
     startTime: item.startTime,
     endTime: item.endTime,
@@ -42,12 +43,14 @@ export function loadAppointments() {
   try {
     let raw = localStorage.getItem(STORAGE_KEY);
     let usedLegacyKey = null;
+    let sourceKey = STORAGE_KEY;
     if (!raw) {
       for (const key of LEGACY_STORAGE_KEYS) {
         const legacyRaw = localStorage.getItem(key);
         if (legacyRaw) {
           raw = legacyRaw;
           usedLegacyKey = key;
+          sourceKey = key;
           break;
         }
       }
@@ -88,18 +91,25 @@ export function loadAppointments() {
       else dropped++;
     }
 
+    // Purge cancelled appointments so they don't linger locally or get re-synced.
+    const active = clean.filter((a) => a.status !== 'cancelled');
+    const purgedCancelled = clean.length - active.length;
+
     const result = {
-      appointments: sortAppointments(clean),
+      appointments: sortAppointments(active),
       error: dropped > 0 ? `Se omitieron ${dropped} turno(s) con datos inválidos.` : null,
     };
 
-    // Migrate legacy key silently (best effort)
-    if (usedLegacyKey) {
+    // Migrate legacy key silently (best effort) / persist purge of cancelled items
+    if (usedLegacyKey || purgedCancelled > 0) {
       try {
         localStorage.setItem(
           STORAGE_KEY,
           JSON.stringify({ schemaVersion: SCHEMA_VERSION, appointments: result.appointments })
         );
+        if (usedLegacyKey && usedLegacyKey !== STORAGE_KEY) {
+          // keep legacy removal best-effort? no: avoid destructive surprise; leave it.
+        }
       } catch {
         // ignore migration write failure
       }

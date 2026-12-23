@@ -8,8 +8,12 @@ import {
   validateAppointment,
   sortAppointments,
   STATUSES,
+  DEFAULT_PRICE,
+  DEFAULT_WA_MESSAGE,
+  formatPriceARS,
 } from './domain/appointments.js';
 import { loadAppointments, saveAppointments } from './data/storage.js';
+import { loadSettings, saveSettings } from './data/settings.js';
 import { renderApp, renderAgendaList, renderDaySummary, renderCancelList } from './ui/render.js';
 import {
   getFormElements,
@@ -23,12 +27,14 @@ import {
   getSuggestedStartTime,
 } from './ui/form.js';
 import { downloadBackup, readBackupFile } from './ui/backup.js';
+import { downloadReportXLSX } from './ui/report.js';
 
-/** @type {{appointments: Array, selectedDate: string, calendarOpen: boolean}} */
+/** @type {{appointments: Array, selectedDate: string, calendarOpen: boolean, settings: {price:number, whatsappTemplate:string}}} */
 const state = {
   appointments: [],
   selectedDate: todayISO(),
   calendarOpen: false,
+  settings: { price: DEFAULT_PRICE, whatsappTemplate: DEFAULT_WA_MESSAGE },
 };
 
 let formEls = null;
@@ -61,7 +67,7 @@ function setAppointments(next) {
 function refreshAgenda() {
   const container = document.getElementById('agenda-container');
   if (container) {
-    container.innerHTML = renderAgendaList(state.appointments, state.selectedDate);
+    container.innerHTML = renderAgendaList(state.appointments, state.selectedDate, state.settings);
   }
   const summary = document.querySelector('.day-summary');
   if (summary) {
@@ -107,7 +113,7 @@ function addMonths(isoDate, delta) {
 function openNewAppointment() {
   formEls = getFormElements();
   const defaultStart = getSuggestedStartTime(state.appointments, state.selectedDate);
-  fillForm(formEls, { appointment: null, defaultDate: state.selectedDate, defaultStartTime: defaultStart });
+  fillForm(formEls, { appointment: null, defaultDate: state.selectedDate, defaultStartTime: defaultStart, defaultPrice: state.settings.price });
   const title = document.getElementById('modal-title');
   if (title) title.textContent = 'Agendar turno';
   openModal(formEls);
@@ -224,28 +230,27 @@ function openCancelModal() {
 
 function handleCancelAppointment(id) {
   const appt = state.appointments.find((a) => a.id === id);
-  if (!appt || appt.status === STATUSES.CANCELLED) return;
+  if (!appt) return;
   openConfirm({
     title: 'Cancelar turno',
     message: `¿Querés cancelar el turno de ${appt.clientName}?`,
     detailsHtml: `
       <div class="detail-card">
         <div class="detail-row"><span class="detail-label">Fecha</span><span class="detail-value">${escapeHtml(formatDateForConfirm(appt.date))}</span></div>
-        <div class="detail-row"><span class="detail-label">Horario</span><span class="detail-value">${escapeHtml(appt.startTime)} – ${escapeHtml(appt.endTime)}</span></div>
+        <div class="detail-row"><span class="detail-label">Horario</span><span class="detail-value">${escapeHtml(appt.startTime)} - ${escapeHtml(appt.endTime)}</span></div>
         <div class="detail-row"><span class="detail-label">Servicio</span><span class="detail-value">${escapeHtml(appt.service)}</span></div>
       </div>
-      <p class="confirm-warning">El turno quedará como cancelado.</p>
+      <p class="confirm-warning">El turno se eliminará de la agenda.</p>
     `,
     confirmLabel: 'Cancelar turno',
     danger: true,
   }).then((ok) => {
     if (!ok) return;
-    const updated = changeStatus(appt, STATUSES.CANCELLED);
-    setAppointments(state.appointments.map((a) => (a.id === id ? updated : a)));
+    setAppointments(state.appointments.filter((a) => a.id !== id));
     if (!persist()) return;
     closeCancelModal();
     rerender();
-    showToast('Turno cancelado.', 'success');
+    showToast('Turno cancelado y eliminado.', 'success');
   });
 }
 
@@ -258,6 +263,60 @@ function formatDateForConfirm(isoDate) {
 function handleExport() {
   const { count } = downloadBackup(state.appointments);
   showToast(`Respaldo exportado (${count} turno${count === 1 ? '' : 's'}).`, 'success');
+}
+
+function handleReport() {
+  try {
+    const { filename } = downloadReportXLSX(state.appointments, state.settings);
+    showToast(`Informe descargado: ${filename}`, 'success');
+  } catch (err) {
+    console.error('[Perspective barberia] Error al generar informe:', err);
+    showToast('No se pudo generar el informe XLSX.', 'error');
+  }
+}
+
+function openSettings() {
+  const overlay = document.getElementById('settings-modal');
+  const price = document.getElementById('settings-price');
+  const tpl = document.getElementById('settings-wa-template');
+  const fb = document.getElementById('settings-feedback');
+  if (!overlay || !price || !tpl) return;
+  price.value = String(state.settings.price ?? DEFAULT_PRICE);
+  tpl.value = state.settings.whatsappTemplate || DEFAULT_WA_MESSAGE;
+  if (fb) { fb.textContent = ''; fb.className = 'form-feedback'; }
+  overlay.classList.add('is-open');
+  overlay.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('modal-open');
+  requestAnimationFrame(() => price.focus({ preventScroll: true }));
+}
+
+function closeSettings() {
+  const overlay = document.getElementById('settings-modal');
+  if (!overlay) return;
+  overlay.classList.remove('is-open');
+  overlay.setAttribute('aria-hidden', 'true');
+  const anyOpen = document.querySelector('.modal-overlay.is-open');
+  if (!anyOpen) document.body.classList.remove('modal-open');
+}
+
+function handleSaveSettings(event) {
+  event.preventDefault();
+  const priceEl = document.getElementById('settings-price');
+  const tplEl = document.getElementById('settings-wa-template');
+  const fb = document.getElementById('settings-feedback');
+  const price = Number(priceEl?.value);
+  const tpl = String(tplEl?.value || '').trim();
+  const errors = [];
+  if (!Number.isFinite(price) || price < 0) errors.push('Ingresá un precio válido (0 o mayor).');
+  if (!tpl) errors.push('El mensaje de WhatsApp no puede quedar vacío.');
+  if (errors.length) {
+    if (fb) { fb.textContent = errors.join(' '); fb.className = 'form-feedback is-error'; }
+    return;
+  }
+  state.settings = saveSettings({ price, whatsappTemplate: tpl });
+  closeSettings();
+  rerender();
+  showToast(`Ajustes guardados. Precio por defecto: ${formatPriceARS(state.settings.price)}.`, 'success');
 }
 
 async function handleImportFile(file) {
@@ -313,6 +372,17 @@ function bindModalEvents() {
   cancelOverlay.addEventListener('click', (e) => {
     if (e.target === cancelOverlay) closeCancelModal();
   });
+
+  const settingsOverlay = document.getElementById('settings-modal');
+  const settingsClose = document.getElementById('settings-close');
+  const settingsCancel = document.getElementById('settings-cancel');
+  const settingsForm = document.getElementById('settings-form');
+  if (settingsClose) settingsClose.addEventListener('click', closeSettings);
+  if (settingsCancel) settingsCancel.addEventListener('click', closeSettings);
+  if (settingsForm) settingsForm.addEventListener('submit', handleSaveSettings);
+  if (settingsOverlay) settingsOverlay.addEventListener('click', (e) => {
+    if (e.target === settingsOverlay) closeSettings();
+  });
 }
 
 let globalListenersBound = false;
@@ -354,6 +424,12 @@ function bindEvents() {
 
   const exportBtn = document.getElementById('btn-export');
   if (exportBtn) exportBtn.addEventListener('click', handleExport);
+
+  const reportBtn = document.getElementById('btn-report');
+  if (reportBtn) reportBtn.addEventListener('click', handleReport);
+
+  const settingsBtn = document.getElementById('btn-settings');
+  if (settingsBtn) settingsBtn.addEventListener('click', openSettings);
 
   const importInput = document.getElementById('import-file-input');
   const importTrigger = document.getElementById('btn-import-trigger');
@@ -402,6 +478,12 @@ function onGlobalKeydown(e) {
     closeCancelModal();
     return;
   }
+  const settingsModal = document.getElementById('settings-modal');
+  if (settingsModal && settingsModal.classList.contains('is-open')) {
+    e.preventDefault();
+    closeSettings();
+    return;
+  }
   const apptModal = document.getElementById('appointment-modal');
   if (apptModal && apptModal.classList.contains('is-open')) {
     e.preventDefault();
@@ -438,6 +520,7 @@ function registerServiceWorker() {
 function init() {
   const { appointments, error } = loadAppointments();
   state.appointments = appointments;
+  state.settings = loadSettings();
   state.selectedDate = todayISO();
   mount();
   if (error) {

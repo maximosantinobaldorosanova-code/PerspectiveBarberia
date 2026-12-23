@@ -4,8 +4,9 @@ import {
   formatDateLong,
   formatDateShort,
   todayISO,
-  buildWhatsAppUrl,
+  buildWhatsAppLink,
   getAppointmentsForDate,
+  formatPriceARS,
 } from '../domain/appointments.js';
 
 function escapeHtml(str) {
@@ -22,8 +23,8 @@ function statusBadge(status) {
   return `<span class="status-badge status-${escapeHtml(status)}">${escapeHtml(label)}</span>`;
 }
 
-function renderAppointmentCard(appt) {
-  const waUrl = buildWhatsAppUrl(appt.phone);
+function renderAppointmentCard(appt, settings) {
+  const waUrl = buildWhatsAppLink(appt.phone, appt, settings?.whatsappTemplate);
   const isCancelled = appt.status === STATUSES.CANCELLED;
   const isCompleted = appt.status === STATUSES.COMPLETED;
   const canCancel = appt.status !== STATUSES.CANCELLED;
@@ -60,6 +61,8 @@ function renderAppointmentCard(appt) {
           <span class="appt-service">${escapeHtml(appt.service)}</span>
           <span class="appt-dot" aria-hidden="true">·</span>
           <span class="appt-duration">${escapeHtml(String(appt.duration))} min</span>
+          <span class="appt-dot" aria-hidden="true">·</span>
+          <span class="appt-price">${escapeHtml(formatPriceARS(appt.price))}</span>
         </div>
         <div class="appt-actions appt-actions-simple">
           ${waButton}
@@ -77,7 +80,7 @@ export function renderDaySummary(appointmentsForDay) {
   return `<p class="day-summary">${active} turno${active === 1 ? '' : 's'} activo${active === 1 ? '' : 's'}</p>`;
 }
 
-export function renderAgendaList(appointments, selectedDate) {
+export function renderAgendaList(appointments, selectedDate, settings) {
   const dayAppointments = getAppointmentsForDate(appointments, selectedDate);
   if (dayAppointments.length === 0) {
     return `
@@ -92,7 +95,7 @@ export function renderAgendaList(appointments, selectedDate) {
   }
   return `
     <div class="agenda-list" aria-label="Turnos del día">
-      ${dayAppointments.map(renderAppointmentCard).join('')}
+      ${dayAppointments.map((appt) => renderAppointmentCard(appt, settings)).join('')}
     </div>
   `;
 }
@@ -176,11 +179,12 @@ function renderCalendar(selectedDate, appointments) {
 }
 
 export function renderApp(state) {
-  const { selectedDate, appointments } = state;
+  const { selectedDate, appointments, settings } = state;
   const longDate = formatDateLong(selectedDate);
   const shortDate = formatDateShort(selectedDate);
   const dayAppointments = getAppointmentsForDate(appointments, selectedDate);
   const cancellableCount = dayAppointments.filter((a) => a.status !== STATUSES.CANCELLED).length;
+  const priceLabel = formatPriceARS(settings?.price ?? 0);
 
   return `
     <div class="app-shell">
@@ -207,7 +211,7 @@ export function renderApp(state) {
       <main class="main main-simple">
         <section class="greeting-block">
           <p class="greeting-eyebrow">Perspective barbería</p>
-          <h1 class="greeting-title">Hola alexis !</h1>
+          <h1 class="greeting-title">Hola Yoel !</h1>
           <p class="greeting-sub">Gestioná tus turnos de forma simple.</p>
         </section>
 
@@ -248,11 +252,18 @@ export function renderApp(state) {
             </div>
           </div>
           <div id="agenda-container">
-            ${renderAgendaList(appointments, selectedDate)}
+            ${renderAgendaList(appointments, selectedDate, settings)}
           </div>
         </section>
 
         <section class="admin-section" aria-label="Administración">
+          <div class="admin-actions-row">
+            <button class="btn-secondary btn-admin-quick" id="btn-settings">
+              <span>Ajustes</span>
+              <span class="btn-admin-meta">Precio: ${escapeHtml(priceLabel)}</span>
+            </button>
+            <button class="btn-secondary btn-admin-quick" id="btn-report">Descargar informe (XLSX)</button>
+          </div>
           <details class="admin-details">
             <summary class="admin-summary">
               <div class="admin-summary-left">
@@ -325,6 +336,12 @@ export function renderApp(state) {
               <span class="field-error" id="err-service"></span>
             </label>
             <label class="field">
+              <span class="field-label">Precio (ARS) <span class="req">*</span></span>
+              <input type="number" name="price" id="field-price" class="input" min="0" step="1" inputmode="numeric" required />
+              <span class="field-hint">Se guarda en este turno (los cambios en Ajustes no lo modifican).</span>
+              <span class="field-error" id="err-price"></span>
+            </label>
+            <label class="field">
               <span class="field-label">Fecha <span class="req">*</span></span>
               <input type="date" name="date" id="field-date" class="input" required />
               <span class="field-error" id="err-date"></span>
@@ -340,6 +357,42 @@ export function renderApp(state) {
           <div class="modal-footer">
             <button type="button" class="btn-secondary" id="modal-cancel">Cancelar</button>
             <button type="submit" class="btn-primary" id="modal-save">Guardar turno</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: ajustes -->
+    <div class="modal-overlay" id="settings-modal" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="modal-header">
+          <div>
+            <p class="modal-eyebrow">Configuración</p>
+            <h2 class="modal-title" id="settings-title">Ajustes</h2>
+          </div>
+          <button class="icon-btn" id="settings-close" aria-label="Cerrar">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <form id="settings-form" class="modal-body" novalidate>
+          <div class="form-grid form-grid-simple">
+            <label class="field">
+              <span class="field-label">Precio por corte (ARS) <span class="req">*</span></span>
+              <input type="number" name="price" id="settings-price" class="input" min="0" step="1" inputmode="numeric" required />
+              <span class="field-hint">Se aplica a los turnos nuevos. Los turnos ya creados conservan su precio.</span>
+              <span class="field-error" id="err-settings-price"></span>
+            </label>
+            <label class="field field-full">
+              <span class="field-label">Mensaje de WhatsApp <span class="req">*</span></span>
+              <textarea name="whatsappTemplate" id="settings-wa-template" class="input input-textarea" rows="4" required></textarea>
+              <span class="field-hint">Variables: {nombre} {fecha} {hora} {servicio} {precio}</span>
+              <span class="field-error" id="err-settings-wa"></span>
+            </label>
+          </div>
+          <div class="form-feedback" id="settings-feedback" role="alert" aria-live="polite"></div>
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" id="settings-cancel">Cancelar</button>
+            <button type="submit" class="btn-primary" id="settings-save">Guardar ajustes</button>
           </div>
         </form>
       </div>
