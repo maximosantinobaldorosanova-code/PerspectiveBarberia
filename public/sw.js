@@ -6,7 +6,7 @@
  * - Runtime cache for Google Fonts
  * Bump CACHE_VERSION when releasing changes.
  */
-const CACHE_VERSION = 'perspective-barberia-v6-2026-12-23';
+const CACHE_VERSION = 'perspective-barberia-v7-2026-12-23';
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `runtime-${CACHE_VERSION}`;
 

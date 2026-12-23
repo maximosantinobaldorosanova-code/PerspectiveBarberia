@@ -315,15 +315,23 @@ function bindModalEvents() {
   });
 }
 
-function bindEvents() {
-  document.getElementById('btn-new-appointment').addEventListener('click', openNewAppointment);
-  document.getElementById('btn-cancel-appointment').addEventListener('click', openCancelModal);
+let globalListenersBound = false;
 
-  document.getElementById('btn-cal-prev').addEventListener('click', () => {
+function bindEvents() {
+  const newBtn = document.getElementById('btn-new-appointment');
+  if (newBtn) newBtn.addEventListener('click', openNewAppointment);
+
+  const cancelBtn = document.getElementById('btn-cancel-appointment');
+  if (cancelBtn) cancelBtn.addEventListener('click', openCancelModal);
+
+  const calPrev = document.getElementById('btn-cal-prev');
+  if (calPrev) calPrev.addEventListener('click', () => {
     state.selectedDate = addMonths(state.selectedDate, -1);
     updateDayHeader();
   });
-  document.getElementById('btn-cal-next').addEventListener('click', () => {
+
+  const calNext = document.getElementById('btn-cal-next');
+  if (calNext) calNext.addEventListener('click', () => {
     state.selectedDate = addMonths(state.selectedDate, 1);
     updateDayHeader();
   });
@@ -344,19 +352,26 @@ function bindEvents() {
     });
   }
 
-  document.addEventListener('click', onGlobalClick);
+  const exportBtn = document.getElementById('btn-export');
+  if (exportBtn) exportBtn.addEventListener('click', handleExport);
 
-  document.getElementById('btn-export').addEventListener('click', handleExport);
   const importInput = document.getElementById('import-file-input');
   const importTrigger = document.getElementById('btn-import-trigger');
-  importTrigger.addEventListener('click', () => importInput.click());
-  importInput.addEventListener('change', async (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = '';
-    if (file) await handleImportFile(file);
-  });
+  if (importTrigger && importInput) {
+    importTrigger.addEventListener('click', () => importInput.click());
+    importInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (file) await handleImportFile(file);
+    });
+  }
 
-  document.addEventListener('keydown', onGlobalKeydown);
+  // Bind global listeners once to avoid duplicates on rerender
+  if (!globalListenersBound) {
+    document.addEventListener('click', onGlobalClick);
+    document.addEventListener('keydown', onGlobalKeydown);
+    globalListenersBound = true;
+  }
 }
 
 function onGlobalClick(e) {

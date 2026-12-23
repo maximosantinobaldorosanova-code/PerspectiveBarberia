@@ -303,12 +303,12 @@ export function renderApp(state) {
           <div class="form-grid form-grid-simple">
             <label class="field">
               <span class="field-label">Nombre del cliente <span class="req">*</span></span>
-              <input type="text" name="clientName" id="field-clientName" class="input" autocomplete="name" required maxlength="80" placeholder="Ej: Juan Pérez" />
+              <input type="text" name="clientName" id="field-clientName" class="input" autocomplete="name" required maxlength="80" />
               <span class="field-error" id="err-clientName"></span>
             </label>
             <label class="field">
               <span class="field-label">Teléfono</span>
-              <input type="tel" name="phone" id="field-phone" class="input" autocomplete="tel" inputmode="tel" placeholder="Ej: 11 1234 5678" maxlength="30" />
+              <input type="tel" name="phone" id="field-phone" class="input" autocomplete="tel" inputmode="tel" maxlength="30" />
               <span class="field-hint">Opcional. Se usa para WhatsApp.</span>
               <span class="field-error" id="err-phone"></span>
             </label>
