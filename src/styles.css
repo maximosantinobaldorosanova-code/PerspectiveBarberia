@@ -1,4 +1,4 @@
-/* ===========================================
+﻿/* ===========================================
    Perspective barberia - Mobile-first styles
    =========================================== */
 
@@ -350,8 +350,9 @@ a {
   letter-spacing: 0.02em;
 }
 
-.btn-today {
-  min-height: 36px;
+ .btn-today {
+  min-height: 44px;
+  min-width: 44px;
   padding: 6px 10px;
 }
 
@@ -1270,8 +1271,9 @@ select.input {
 }
 
 .btn-today-inline {
-  min-height: 36px;
-  padding: 6px 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 10px;
 }
 
 .calendar-header {
@@ -1499,3 +1501,6 @@ select.input {
   .btn-calendar-toggle { padding: 10px 12px; gap: 8px; }
   .calendar-toggle-date { font-size: 12px; }
 }
+
+
+

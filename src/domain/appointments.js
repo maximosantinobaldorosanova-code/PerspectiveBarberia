@@ -180,7 +180,7 @@ export function validateAppointment(data, appointments, { excludeId = null } = {
       if (conflict._invalid) {
         errors.startTime = 'El rango horario es invÃ¡lido.';
       } else {
-        errors.conflict = `Ese horario se superpone con el turno de ${conflict.clientName} (${conflict.startTime}â€“${conflict.endTime}).`;
+        errors.conflict = `Ese horario se superpone con el turno de ${conflict.clientName} (${conflict.startTime}-${conflict.endTime}).`;
       }
     }
   }
