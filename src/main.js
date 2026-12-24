@@ -28,6 +28,7 @@ import {
 } from './ui/form.js';
 import { downloadBackup, readBackupFile } from './ui/backup.js';
 import { downloadReportXLSX } from './ui/report.js';
+import { monthKeyFromISO } from './domain/report-data.js';
 
 /** @type {{appointments: Array, selectedDate: string, calendarOpen: boolean, settings: {price:number, whatsappTemplate:string}}} */
 const state = {
@@ -254,6 +255,16 @@ function handleCancelAppointment(id) {
   });
 }
 
+function handleSetStatus(id, status) {
+  const appt = state.appointments.find((a) => a.id === id);
+  if (!appt || appt.status === status) return;
+  const updated = changeStatus(appt, status);
+  setAppointments(state.appointments.map((a) => (a.id === id ? updated : a)));
+  if (!persist()) return;
+  refreshAgenda();
+  showToast(status === STATUSES.COMPLETED ? 'Turno marcado como completado.' : 'Turno vuelto a pendiente.', 'success');
+}
+
 function formatDateForConfirm(isoDate) {
   const [y, m, d] = isoDate.split('-').map(Number);
   const date = new Date(y, m - 1, d);
@@ -265,13 +276,14 @@ function handleExport() {
   showToast(`Respaldo exportado (${count} turno${count === 1 ? '' : 's'}).`, 'success');
 }
 
-function handleReport() {
+async function handleReport() {
   try {
-    const { filename } = downloadReportXLSX(state.appointments, state.settings);
-    showToast(`Informe descargado: ${filename}`, 'success');
+    const monthKey = monthKeyFromISO(state.selectedDate);
+    const { filename } = await downloadReportXLSX(state.appointments, state.settings, monthKey);
+    showToast(`Informe mensual descargado: ${filename}`, 'success');
   } catch (err) {
-    console.error('[Perspective barberia] Error al generar informe:', err);
-    showToast('No se pudo generar el informe XLSX.', 'error');
+    console.error('[Perspective barberia] Error al generar el informe mensual:', err);
+    showToast('No se pudo generar el informe mensual. Conectate una vez e intentá de nuevo.', 'error');
   }
 }
 
@@ -459,6 +471,18 @@ function onGlobalClick(e) {
       state.calendarOpen = false;
       updateDayHeader();
     }
+    return;
+  }
+
+  const completeActionBtn = e.target.closest('[data-action="complete-appointment"]');
+  if (completeActionBtn) {
+    handleSetStatus(completeActionBtn.dataset.id, STATUSES.COMPLETED);
+    return;
+  }
+
+  const reopenActionBtn = e.target.closest('[data-action="reopen-appointment"]');
+  if (reopenActionBtn) {
+    handleSetStatus(reopenActionBtn.dataset.id, STATUSES.PENDING);
     return;
   }
 

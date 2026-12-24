@@ -30,13 +30,23 @@ function renderAppointmentCard(appt, settings) {
   const canCancel = appt.status !== STATUSES.CANCELLED;
 
   const waButton = waUrl
-    ? `<a class="icon-btn wa-btn" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir WhatsApp para ${escapeHtml(appt.clientName)}" title="WhatsApp">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    ? `<a class="btn-wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Enviar WhatsApp a ${escapeHtml(appt.clientName)}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
           <path d="M12 2C6.48 2 2 6.33 2 11.67c0 1.7.46 3.36 1.34 4.82L2 22l5.7-1.3A10.2 10.2 0 0 0 12 21.33c5.52 0 10-4.33 10-9.66C22 6.33 17.52 2 12 2Z" stroke="currentColor" stroke-width="1.6"/>
           <path d="M8.6 8.7c.2-.45.42-.46.62-.47h.53c.18 0 .43.07.66.5.23.44.79 1.53.86 1.64.07.11.12.25.02.41-.1.16-.15.26-.3.4-.15.15-.31.33-.44.44-.15.12-.3.26-.13.55.18.29.78 1.27 1.67 2.06 1.15 1.01 2.12 1.32 2.42 1.47.3.15.48.13.66-.08.18-.2.76-.88.96-1.18.2-.3.41-.25.69-.15.28.1 1.78.84 2.08.99.31.15.51.23.59.36.08.13.08.74-.18 1.45-.26.71-1.5 1.36-2.07 1.41-.53.05-1.03.24-3.47-.72-2.95-1.16-4.8-4.15-4.95-4.34-.15-.2-1.18-1.56-1.18-2.98 0-1.42.75-2.12 1.01-2.41Z" fill="currentColor"/>
         </svg>
+        <span>Enviar WhatsApp</span>
       </a>`
     : '';
+
+  const completeBtn = appt.status === STATUSES.PENDING
+    ? `<button class="btn-complete-inline" data-action="complete-appointment" data-id="${escapeHtml(appt.id)}" aria-label="Marcar turno de ${escapeHtml(appt.clientName)} como completado">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Completar</span>
+      </button>`
+    : isCompleted
+      ? `<button class="btn-reopen-inline" data-action="reopen-appointment" data-id="${escapeHtml(appt.id)}" aria-label="Volver a pendiente el turno de ${escapeHtml(appt.clientName)}">Volver a pendiente</button>`
+      : '';
 
   const cancelBtn = canCancel
     ? `<button class="btn-cancel-inline" data-action="cancel-appointment" data-id="${escapeHtml(appt.id)}" aria-label="Cancelar turno de ${escapeHtml(appt.clientName)}">Cancelar</button>`
@@ -65,6 +75,7 @@ function renderAppointmentCard(appt, settings) {
           <span class="appt-price">${escapeHtml(formatPriceARS(appt.price))}</span>
         </div>
         <div class="appt-actions appt-actions-simple">
+          ${completeBtn}
           ${waButton}
           ${cancelBtn}
         </div>
@@ -220,7 +231,7 @@ export function renderApp(state) {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             <span>Agendar turno</span>
           </button>
-          <button class="btn-secondary btn-action-main btn-cancel-main" id="btn-cancel-appointment" ${cancellableCount === 0 ? '' : ''}>
+          <button class="btn-secondary btn-action-main btn-cancel-main" id="btn-cancel-appointment" ${cancellableCount === 0 ? 'disabled title="No hay turnos activos para cancelar"' : ''}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.7"/><path d="m9 9 6 6M15 9l-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
             <span>Cancelar turno</span>
           </button>
@@ -262,7 +273,10 @@ export function renderApp(state) {
               <span>Ajustes</span>
               <span class="btn-admin-meta">Precio: ${escapeHtml(priceLabel)}</span>
             </button>
-            <button class="btn-secondary btn-admin-quick" id="btn-report">Descargar informe (XLSX)</button>
+            <button class="btn-secondary btn-admin-quick btn-report" id="btn-report">
+              <img src="/images/excel.png" alt="" class="btn-report-icon" width="24" height="24" decoding="async" />
+              <span>Descargar informe mensual</span>
+            </button>
           </div>
           <details class="admin-details">
             <summary class="admin-summary">

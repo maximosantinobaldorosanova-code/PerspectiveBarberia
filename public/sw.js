@@ -6,7 +6,7 @@
  * - Runtime cache for Google Fonts
  * Bump CACHE_VERSION when releasing changes.
  */
-const CACHE_VERSION = 'perspective-barberia-v10-2026-12-23';
+const CACHE_VERSION = 'perspective-barberia-v16-2026-12-24';
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `runtime-${CACHE_VERSION}`;
 
@@ -14,11 +14,15 @@ const APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
+  '/favicon.ico',
+  '/icons/favicon.png',
+  '/icons/favicon-32.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
   '/images/logo-perspective.jpg',
+  '/images/excel.png',
 ];
 
 async function precacheAppShell(cache) {
@@ -112,6 +116,7 @@ function isCacheableAsset(url) {
   if (url.pathname.startsWith('/assets/')) return true;
   if (url.pathname.startsWith('/icons/')) return true;
   if (url.pathname === '/manifest.webmanifest') return true;
+  if (url.pathname === '/favicon.ico') return true;
   if (url.pathname === '/favicon.svg') return true;
   return false;
 }
